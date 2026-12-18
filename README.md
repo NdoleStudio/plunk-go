@@ -43,6 +43,7 @@ go get github.com/NdoleStudio/plunk-go
     - [x] `POST /contacts`: Create a new contact or update existing (upsert by email)
     - [x] `DELETE /contacts/{id}`: Permanently delete a contact
     - [x] `GET /contacts`: Get a paginated list of contacts with cursor-based pagination
+    - [x] `PATCH /contacts/{id}`: Unsubscribe an existing contact by email
 - **Track**
     - [x] `POST /track`: Track an event for a contact
 
@@ -62,6 +63,16 @@ import (
 func main()  {
 	plunkClient := plunk.New(plunk.WithSecretKey(/* Secret Key from https://next-app.useplunk.com/settings?tab=general*/))
 }
+```
+
+### Unsubscribing a contact
+
+`Contacts.FindByEmail` searches all result pages for an exact, case-insensitive match.
+`Contacts.Unsubscribe` uses that lookup and only updates an active or snoozed contact.
+Both return a nil contact and no error when the address is absent.
+
+```go
+contact, response, err := plunkClient.Contacts.Unsubscribe(ctx, "user@example.com")
 ```
 
 ### Error handling
