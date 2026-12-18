@@ -52,7 +52,7 @@ func TestWithBaseURL(t *testing.T) {
 		WithBaseURL(baseURL).apply(config)
 
 		// Assert
-		assert.Equal(t, config.baseURL, config.baseURL)
+		assert.Equal(t, baseURL, config.baseURL)
 	})
 
 	t.Run("tailing / is trimmed from baseURL", func(t *testing.T) {

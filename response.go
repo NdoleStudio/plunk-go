@@ -13,7 +13,7 @@ type Response struct {
 	Body         *[]byte
 }
 
-// Error ensures that the response can be decoded into a string inc ase it's an error response
+// Error returns the status and body for unsuccessful API responses.
 func (r *Response) Error() error {
 	switch r.HTTPResponse.StatusCode {
 	case 200, 201, 202, 204, 205:

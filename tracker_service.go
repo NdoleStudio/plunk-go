@@ -2,11 +2,10 @@ package client
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 )
 
-// trackerService is the API client for the `/contacts` endpoint
+// trackerService is the API client for the /v1/track endpoint.
 type trackerService service
 
 // TrackEvent tracks an event for a contact.
@@ -18,15 +17,5 @@ func (service *trackerService) TrackEvent(ctx context.Context, params *TrackEven
 		return nil, nil, err
 	}
 
-	response, err := service.client.do(request)
-	if err != nil {
-		return nil, response, err
-	}
-
-	event := new(TrackEventResponse)
-	if err = json.Unmarshal(*response.Body, event); err != nil {
-		return nil, response, err
-	}
-
-	return event, response, nil
+	return doJSON[TrackEventResponse](service.client, request)
 }
