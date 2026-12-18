@@ -4,13 +4,14 @@ import "time"
 
 // Contact represents a contact object in the system
 type Contact struct {
-	ID         string         `json:"id"`
-	Email      string         `json:"email"`
-	Subscribed bool           `json:"subscribed"`
-	ProjectID  string         `json:"projectId"`
-	Data       map[string]any `json:"data,omitempty"`
-	CreatedAt  time.Time      `json:"createdAt"`
-	UpdatedAt  time.Time      `json:"updatedAt"`
+	ID           string         `json:"id"`
+	Email        string         `json:"email"`
+	Subscribed   bool           `json:"subscribed"`
+	SnoozedUntil *time.Time     `json:"snoozedUntil,omitempty"`
+	ProjectID    string         `json:"projectId"`
+	Data         map[string]any `json:"data,omitempty"`
+	CreatedAt    time.Time      `json:"createdAt"`
+	UpdatedAt    time.Time      `json:"updatedAt"`
 }
 
 // ContactCreateRequest represents the payload to create or update a contact
@@ -42,5 +43,6 @@ type ContactListResponse struct {
 	Data       []Contact `json:"data"`
 	Total      int       `json:"total"`
 	HasMore    bool      `json:"hasMore"`
+	Cursor     string    `json:"cursor,omitempty"`
 	NextCursor *string   `json:"nextCursor"`
 }
