@@ -26,7 +26,7 @@ Then, reference plunk-go in a Go program with `import`:
 
 ```go
 import (
-	"github.com/NdoleStudio/plunk-go"
+	plunk "github.com/NdoleStudio/plunk-go"
 )
 ```
 
@@ -43,56 +43,37 @@ go get github.com/NdoleStudio/plunk-go
     - [x] `POST /contacts`: Create a new contact or update existing (upsert by email)
     - [x] `DELETE /contacts/{id}`: Permanently delete a contact
     - [x] `GET /contacts`: Get a paginated list of contacts with cursor-based pagination
-    - [x] `PATCH /contacts/{id}`: Unsubscribe an existing contact by email
+    - [x] `PATCH /contacts/{id}`: Update selected fields of an existing contact
 - **Track**
-    - [x] `POST /track`: Track an event for a contact
+    - [x] `POST /v1/track`: Track an event for a contact
 
 ## Usage
 
-### Initializing the Client
-
-An instance of the client can be created using `plunk.New()`.
+Use `Contacts.List` to search for contacts. Plunk's `search` filter matches
+substrings, so check the full email address before using a contact ID.
+`Contacts.Update` sends only the fields supplied. Set `Subscribed` to a pointer
+to `false` to opt out, or omit it to leave the subscription unchanged.
 
 ```go
 package main
 
 import (
-	"github.com/NdoleStudio/plunk-go"
+	"context"
+	"log"
+	"os"
+
+	plunk "github.com/NdoleStudio/plunk-go"
 )
 
-func main()  {
-	plunkClient := plunk.New(plunk.WithSecretKey(/* Secret Key from https://next-app.useplunk.com/settings?tab=general*/))
-}
-```
-
-### Unsubscribing a contact
-
-`Contacts.FindByEmail` searches all result pages for an exact, case-insensitive match.
-`Contacts.Unsubscribe` uses that lookup and only updates an active or snoozed contact.
-Both return a nil contact and no error when the address is absent.
-
-```go
-contact, response, err := plunkClient.Contacts.Unsubscribe(ctx, "user@example.com")
-```
-
-### Error handling
-
-All API calls return an `error` as the last return object. All successful calls will return a `nil` error.
-
-```go
-request := &plunk.CreateContactRequest{
-    Email: "user@example.com"
-    Subscribed: true
-    Data: map[string]any{
-        "firstName": "John",
-        "lastName": "Doe",
-        "plan": "premium",
-    }
-}
-
-contact, response, err := plunkClient.Contacts.Create(context.Background(), request)
-if err != nil {
-    //handle error
+func main() {
+	client := plunk.New(plunk.WithSecretKey(os.Getenv("PLUNK_SECRET_KEY")))
+	subscribed := false
+	_, _, err := client.Contacts.Update(context.Background(), "contact-id", &plunk.ContactUpdateRequest{
+		Subscribed: &subscribed,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
 }
 ```
 

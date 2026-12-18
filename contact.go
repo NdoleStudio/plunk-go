@@ -21,6 +21,14 @@ type ContactCreateRequest struct {
 	Data       map[string]any `json:"data,omitempty"`
 }
 
+// ContactUpdateRequest contains only the fields to change.
+// A nil Subscribed leaves the subscription unchanged.
+type ContactUpdateRequest struct {
+	Email      string         `json:"email,omitempty"`
+	Subscribed *bool          `json:"subscribed,omitempty"`
+	Data       map[string]any `json:"data,omitempty"`
+}
+
 // ContactListRequest represents the payload to list contacts with optional filters
 type ContactListRequest struct {
 	Limit      *int    `json:"limit"`

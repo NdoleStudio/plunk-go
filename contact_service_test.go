@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/NdoleStudio/plunk-go/internal/helpers"
@@ -14,97 +13,55 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestContactService_Unsubscribe(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "Bearer test-key", r.Header.Get("Authorization"))
-		switch r.Method + " " + r.URL.EscapedPath() {
-		case "GET /contacts":
-			assert.Equal(t, "user+test@example.com", r.URL.Query().Get("search"))
-			switch r.URL.Query().Get("cursor") {
-			case "":
-				_, _ = io.WriteString(w, `{"data":[{"id":"other","email":"auser+test@example.com","subscribed":true}],"hasMore":true,"cursor":"page2"}`)
-			case "page2":
-				_, _ = io.WriteString(w, `{"data":[],"hasMore":true,"nextCursor":"page3"}`)
-			case "page3":
-				_, _ = io.WriteString(w, `{"data":[{"id":"exact","email":"User+test@example.com","subscribed":false,"snoozedUntil":"2030-01-01T00:00:00Z"}],"hasMore":false}`)
-			default:
-				http.Error(w, "unexpected cursor", http.StatusBadRequest)
-			}
-		case "PATCH /contacts/exact":
-			body, err := io.ReadAll(r.Body)
-			assert.NoError(t, err)
-			assert.JSONEq(t, `{"subscribed":false}`, string(body))
-			_, _ = io.WriteString(w, `{"id":"exact","email":"User+test@example.com","subscribed":false,"snoozedUntil":null}`)
-		default:
-			http.Error(w, "unexpected request", http.StatusBadRequest)
-		}
-	}))
-	defer server.Close()
-
-	contact, _, err := New(WithBaseURL(server.URL), WithSecretKey("test-key")).Contacts.Unsubscribe(context.Background(), " user+test@example.com ")
-	require.NoError(t, err)
-	require.NotNil(t, contact)
-	assert.Equal(t, "exact", contact.ID)
-	assert.False(t, contact.Subscribed)
-	assert.Nil(t, contact.SnoozedUntil)
-}
-
-func TestContactService_UnsubscribeNoChange(t *testing.T) {
+func TestContactService_Update(t *testing.T) {
+	subscribed := false
 	for _, tc := range []struct {
-		name, page string
-		found      bool
+		name     string
+		params   ContactUpdateRequest
+		wantBody string
 	}{
-		{"no exact match", `{"data":[{"id":"other","email":"auser@example.com","subscribed":true}],"hasMore":false}`, false},
-		{"already unsubscribed", `{"data":[{"id":"exact","email":"user@example.com","subscribed":false}],"hasMore":false}`, true},
+		{"explicit opt-out", ContactUpdateRequest{Subscribed: &subscribed}, `{"subscribed":false}`},
+		{"preserve subscription", ContactUpdateRequest{Email: "new@example.com"}, `{"email":"new@example.com"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				assert.Equal(t, http.MethodGet, r.Method)
-				_, _ = io.WriteString(w, tc.page)
-			}))
+			request := new(http.Request)
+			server := helpers.MakeRequestCapturingTestServer(http.StatusOK, []byte(`{"id":"a/b","email":"new@example.com","subscribed":false}`), request)
 			defer server.Close()
-			contact, _, err := New(WithBaseURL(server.URL)).Contacts.Unsubscribe(context.Background(), "user@example.com")
+			client := New(WithBaseURL(server.URL), WithSecretKey("test-key"))
+
+			contact, _, err := client.Contacts.Update(t.Context(), "a/b", &tc.params)
 			require.NoError(t, err)
-			assert.Equal(t, tc.found, contact != nil)
+			assert.Equal(t, "a/b", contact.ID)
+			assert.False(t, contact.Subscribed)
+			assert.Equal(t, "Bearer test-key", request.Header.Get("Authorization"))
+			assert.Equal(t, http.MethodPatch, request.Method)
+			assert.Equal(t, "/contacts/a%2Fb", request.URL.EscapedPath())
+			body, err := io.ReadAll(request.Body)
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.wantBody, string(body))
 		})
 	}
 }
 
-func TestContactService_UnsubscribeFailure(t *testing.T) {
+func TestContactService_UpdateFailure(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		status int
 		body   string
 	}{
 		{"API failure", http.StatusForbidden, `{"success":false}`},
-		{"still subscribed", http.StatusOK, `{"id":"exact","email":"user@example.com","subscribed":true}`},
-		{"still snoozed", http.StatusOK, `{"id":"exact","email":"user@example.com","subscribed":false,"snoozedUntil":"2030-01-01T00:00:00Z"}`},
-		{"missing state", http.StatusOK, `{"id":"exact","email":"user@example.com"}`},
+		{"malformed response", http.StatusOK, `{`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == http.MethodGet {
-					_, _ = io.WriteString(w, `{"data":[{"id":"exact","email":"user@example.com","subscribed":true}],"hasMore":false}`)
-					return
-				}
-				w.WriteHeader(tc.status)
-				_, _ = io.WriteString(w, tc.body)
-			}))
+			server := helpers.MakeTestServer(tc.status, []byte(tc.body))
 			defer server.Close()
-			_, response, err := New(WithBaseURL(server.URL)).Contacts.Unsubscribe(context.Background(), "user@example.com")
+			client := New(WithBaseURL(server.URL))
+			_, response, err := client.Contacts.Update(t.Context(), "id", &ContactUpdateRequest{Email: "user@example.com"})
 			require.Error(t, err)
 			require.NotNil(t, response)
 			assert.Equal(t, tc.status, response.HTTPResponse.StatusCode)
 		})
 	}
-}
-
-func TestContactService_FindByEmailRejectsRepeatedCursor(t *testing.T) {
-	server := helpers.MakeTestServer(http.StatusOK, []byte(`{"data":[],"hasMore":true,"nextCursor":"repeat"}`))
-	defer server.Close()
-	_, _, err := New(WithBaseURL(server.URL)).Contacts.FindByEmail(context.Background(), "user@example.com")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "cursor")
 }
 
 func TestContactService_Create(t *testing.T) {

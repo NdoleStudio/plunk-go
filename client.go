@@ -47,9 +47,7 @@ func New(options ...Option) *Client {
 	return client
 }
 
-// newRequest creates an API request. A relative URL can be provided in uri,
-// in which case it is resolved relative to the BaseURL of the Client.
-// URI's should always be specified without a preceding slash.
+// newRequest appends a slash-prefixed API path to the configured base URL.
 func (client *Client) newRequest(ctx context.Context, key, method, uri string, body any) (*http.Request, error) {
 	var buf io.ReadWriter
 	if body != nil {
@@ -105,17 +103,19 @@ func (client *Client) do(req *http.Request) (*Response, error) {
 
 	defer func() { _ = httpResponse.Body.Close() }()
 
-	resp, err := client.newResponse(httpResponse)
-	if err != nil {
-		return resp, err
-	}
+	return client.newResponse(httpResponse)
+}
 
-	_, err = io.Copy(io.Discard, httpResponse.Body)
+func doJSON[T any](client *Client, request *http.Request) (*T, *Response, error) {
+	response, err := client.do(request)
 	if err != nil {
-		return resp, err
+		return nil, response, err
 	}
-
-	return resp, nil
+	result := new(T)
+	if err := json.Unmarshal(*response.Body, result); err != nil {
+		return nil, response, err
+	}
+	return result, response, nil
 }
 
 // newResponse converts an *http.Response to *Response
